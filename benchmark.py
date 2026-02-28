@@ -20,6 +20,7 @@ class RunResult:
     final_test_loss: float
     time_sec: float
     test_loss_trajectory: list[float]
+    test_loss_steps: list[int]
 
 
 def set_seed(seed: int) -> None:
@@ -48,6 +49,7 @@ def make_loaders(data_dir: str, batch_size: int, workers: int):
     test_ds = torchvision.datasets.CIFAR10(
         root=data_dir, train=False, download=True, transform=test_tfms
     )
+    test_ds = torch.utils.data.Subset(test_ds, range(min(1000, len(test_ds))))
 
     train_loader = torch.utils.data.DataLoader(
         train_ds,
@@ -140,6 +142,8 @@ def train_one_run(
 
     best_acc = 0.0
     test_loss_trajectory: list[float] = []
+    test_loss_steps: list[int] = []
+    global_step = 0
     start = time.time()
 
     for epoch in range(1, epochs + 1):
@@ -151,22 +155,29 @@ def train_one_run(
             leave=False,
             dynamic_ncols=True,
         )
+        latest_acc = 0.0
+        latest_test_loss = 0.0
         for x, y in train_iter:
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
             loss = criterion(model(x), y)
             loss.backward()
             optimizer.step()
+            global_step += 1
+
+            acc, test_loss = evaluate(model, test_loader, device, criterion)
+            test_loss_trajectory.append(test_loss)
+            test_loss_steps.append(global_step)
+            best_acc = max(best_acc, acc)
+            latest_acc = acc
+            latest_test_loss = test_loss
             train_iter.set_postfix(train_loss=f"{loss.item():.4f}")
 
         scheduler.step()
-        acc, test_loss = evaluate(model, test_loader, device, criterion)
-        test_loss_trajectory.append(test_loss)
-        best_acc = max(best_acc, acc)
         epoch_time = time.time() - epoch_start
         print(
             f"[{optimizer_name:5s}] seed={seed} epoch={epoch:02d}/{epochs} "
-            f"val_acc={acc:.2f}% test_loss={test_loss:.4f} best={best_acc:.2f}% "
+            f"val_acc={latest_acc:.2f}% test_loss={latest_test_loss:.4f} best={best_acc:.2f}% "
             f"epoch_time={epoch_time:.1f}s"
         )
 
@@ -180,6 +191,7 @@ def train_one_run(
         final_test_loss=final_test_loss,
         time_sec=elapsed,
         test_loss_trajectory=test_loss_trajectory,
+        test_loss_steps=test_loss_steps,
     )
 
 

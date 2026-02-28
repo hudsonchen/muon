@@ -12,10 +12,10 @@ from benchmark import pick_device, train_one_run
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Single-run CIFAR-10 benchmark")
+    parser = argparse.ArgumentParser(description="CIFAR-10")
     parser.add_argument("--data_dir", type=str, default="./data")
     parser.add_argument("--batch_size", type=int, default=256)
-    parser.add_argument("--epochs", type=int, default=20)
+    parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--lr", type=float, default=None)
     parser.add_argument("--device", type=str, default="cuda")
@@ -81,6 +81,7 @@ def main() -> None:
         "final_test_loss": res.final_test_loss,
         "time_sec": res.time_sec,
         "test_loss_trajectory": res.test_loss_trajectory,
+        "test_loss_steps": res.test_loss_steps,
     }
     result_path = f"{args.save_path}/result.json"
     with open(result_path, "w", encoding="utf-8") as handle:
@@ -88,19 +89,19 @@ def main() -> None:
 
     trajectory_path = f"{args.save_path}/test_loss_trajectory.json"
     trajectory_payload = {
-        "epochs": list(range(1, len(res.test_loss_trajectory) + 1)),
+        "steps": res.test_loss_steps,
         "test_loss": res.test_loss_trajectory,
     }
     with open(trajectory_path, "w", encoding="utf-8") as handle:
         json.dump(trajectory_payload, handle, indent=2)
 
     fig_path = f"{args.save_path}/test_loss_trajectory.png"
-    epochs = list(range(1, len(res.test_loss_trajectory) + 1))
+    steps = res.test_loss_steps
     plt.figure(figsize=(8, 5))
-    plt.plot(epochs, res.test_loss_trajectory, marker="o")
-    plt.xlabel("Epoch")
+    plt.plot(steps, res.test_loss_trajectory)
+    plt.xlabel("Step")
     plt.ylabel("Test Loss")
-    plt.title("Test Loss Trajectory")
+    plt.title("Test Loss Trajectory (Per Step)")
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     plt.savefig(fig_path, dpi=150)
